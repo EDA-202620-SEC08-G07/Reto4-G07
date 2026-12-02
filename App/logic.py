@@ -4,8 +4,15 @@ def new_logic():
     """
     Crea el catalogo para almacenar las estructuras de datos
     """
-    #TODO: Llama a las funciónes de creación de las estructuras de datos
-    pass
+    catalog = {
+        "graph_time": None,
+        "graph_distance": None,
+        "edges_info": None,
+        "nodes": None,
+        "total_nodes": 0,
+        "total_edges": 0
+    }
+    return catalog
 
 
 # Funciones para la carga de datos
