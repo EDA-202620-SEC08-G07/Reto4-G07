@@ -1,12 +1,12 @@
 import sys
+from App import logic
 
 
 def new_logic():
     """
         Se crea una instancia del controlador
     """
-    #TODO: Llamar la función de la lógica donde se crean las estructuras de datos
-    pass
+    return logic.new_logic()
 
 def print_menu():
     print("Bienvenido")
@@ -21,10 +21,67 @@ def print_menu():
 
 def load_data(control):
     """
-    Carga los datos
+    Carga los datos e imprime las estadísticas correspondientes.
     """
-    #TODO: Realizar la carga de datos
-    pass
+    size = input("Seleccione el tamaño de los datos (05, 25, 50, 75, 100): ")
+
+    logic.load_data(control, size)
+
+    stats = control["load_stats"]
+
+    print("\n========== INFORMACIÓN DE CARGA ==========")
+
+    print("Tiempo de carga:", round(control["load_time"], 3), "ms")
+    print("Total de nodos:", control["total_nodes"])
+    print("Total de arcos dirigidos:", control["total_edges"])
+    print("Total de arcos no dirigidos:", control["total_edges_undirected"])
+
+    print("\n========== ESTADÍSTICAS ==========")
+
+    max_time = stats["max_time_edge"]
+    max_distance = stats["max_distance_edge"]
+
+    print("Arco con mayor tiempo estimado:")
+    print("ID:", max_time["edge_id"])
+    print("Tiempo:", max_time["travel_time_s"], "segundos")
+
+    print("\nArco con mayor distancia:")
+    print("ID:", max_distance["edge_id"])
+    print("Distancia:", max_distance["distance_m"], "metros")
+
+    print("\nNodos con semáforo:", stats["traffic_signals"])
+    print("Arcos de sentido único:", stats["oneway_edges"])
+
+    print("\n========== PRIMEROS Y ÚLTIMOS NODOS ==========")
+
+    nodes_to_show = stats["first_nodes"] + stats["last_nodes"]
+
+    for node in nodes_to_show:
+        print(
+            "ID:", node["node_id"],
+            "| Latitud:", node["latitude"],
+            "| Longitud:", node["longitude"],
+            "| Semáforo:", node["traffic_signal"]
+        )
+
+    print("\n========== PRIMEROS Y ÚLTIMOS ARCOS ==========")
+
+    edges_to_show = stats["first_edges"] + stats["last_edges"]
+
+    for edge in edges_to_show:
+        print(
+            "ID:", edge["edge_id"],
+            "| Origen:", edge["source"],
+            "| Destino:", edge["target"],
+            "| Distancia:", edge["distance_m"],
+            "| Velocidad:", edge["speed_kph"],
+            "| Tiempo:", edge["travel_time_s"],
+            "| Highway:", edge["highway"]
+        )
+
+    print("\nDatos cargados correctamente.")
+
+    return control
 
 
 def print_data(control, id):
@@ -38,8 +95,55 @@ def print_req_1(control):
     """
         Función que imprime la solución del Requerimiento 1 en consola
     """
-    # TODO: Imprimir el resultado del requerimiento 1
-    pass
+    print("\nREQUERIMIENTO 1: Ruta con menor número de segmentos")
+
+    origin = int(input("Ingrese el ID del nodo de origen: "))
+    destination = int(input("Ingrese el ID del nodo de destino: "))
+
+    result = logic.req_1(control, origin, destination)
+
+    if result is None:
+        print("\nNo existe una ruta entre los nodos ingresados.")
+        return
+
+    print("\nRESULTADOS")
+    print("Tiempo de ejecución:", round(result["execution_time"], 3), "ms")
+    print("Total de nodos:", result["total_nodes"])
+    print("Total de segmentos:", result["segments"])
+    print("Distancia total:", round(result["total_distance"], 2), "metros")
+    print("Tiempo estimado:", round(result["total_time"], 2), "segundos")
+
+    print("\nNODOS DE LA RUTA")
+    nodes = result["route_nodes"]
+
+    if len(nodes) > 10:
+        nodes_to_show = nodes[:5] + nodes[-5:]
+    else:
+        nodes_to_show = nodes
+
+    for node in nodes_to_show:
+        print(
+            "ID:", node["node_id"],
+            "| Latitud:", node["latitude"],
+            "| Longitud:", node["longitude"]
+        )
+
+    print("\nSEGMENTOS DE LA RUTA")
+    edges = result["route_edges"]
+
+    if len(edges) > 10:
+        edges_to_show = edges[:5] + edges[-5:]
+    else:
+        edges_to_show = edges
+
+    for edge in edges_to_show:
+        name = edge["name"] if edge["name"] else "Vía sin nombre"
+
+        print(
+            "ID arco:", edge["edge_id"],
+            "| Vía:", name,
+            "| Velocidad:", edge["speed_kph"], "km/h"
+        )
 
 
 def print_req_2(control):
@@ -60,10 +164,70 @@ def print_req_3(control):
 
 def print_req_4(control):
     """
-        Función que imprime la solución del Requerimiento 4 en consola
+    Imprime la solución del Requerimiento 4 en consola.
     """
-    # TODO: Imprimir el resultado del requerimiento 4
-    pass
+
+    print("\n========== REQUERIMIENTO 4 ==========")
+
+    origin = input("Ingrese el ID del nodo inicial: ")
+
+    result = logic.req_4(control, origin)
+
+    if result is None:
+        print("El nodo inicial no existe o no se encontraron nodos alcanzables.")
+        return
+
+    print("\n========== RESULTADOS ==========")
+
+    print("Tiempo de ejecución:",
+          round(result["execution_time"], 3), "ms")
+
+    print("Total de nodos alcanzables:",
+          result["total_reachable"])
+
+    print("Total de nodos no alcanzables:",
+          result["total_unreachable"])
+
+    # Nodo más lejano en tiempo
+    farthest_time = result["farthest_time"]
+
+    print("\n========== NODO MÁS LEJANO EN TIEMPO ==========")
+    print("ID:", farthest_time["node_id"])
+    print("Cantidad de nodos en la ruta:",
+          farthest_time["total_nodes_time"])
+    print("Tiempo mínimo:",
+          round(farthest_time["minimum_time"], 2), "segundos")
+
+    # Nodo más lejano en distancia
+    farthest_distance = result["farthest_distance"]
+
+    print("\n========== NODO MÁS LEJANO EN DISTANCIA ==========")
+    print("ID:", farthest_distance["node_id"])
+    print("Cantidad de nodos en la ruta:",
+          farthest_distance["total_nodes_distance"])
+    print("Distancia mínima:",
+          round(farthest_distance["minimum_distance"], 2), "metros")
+
+    # Listado de nodos alcanzables
+    reachable = result["reachable_nodes"]
+
+    print("\n========== NODOS ALCANZABLES ==========")
+
+    if len(reachable) > 20:
+        nodes_to_show = reachable[:10] + reachable[-10:]
+    else:
+        nodes_to_show = reachable
+
+    for node in nodes_to_show:
+        print(
+            "ID:", node["node_id"],
+            "| Nodos ruta tiempo:", node["total_nodes_time"],
+            "| Tiempo mínimo:", round(node["minimum_time"], 2), "s",
+            "| Nodos ruta distancia:", node["total_nodes_distance"],
+            "| Distancia mínima:", round(node["minimum_distance"], 2), "m"
+        )
+
+    print("\nRequerimiento 4 ejecutado correctamente.")
 
 
 def print_req_5(control):
@@ -89,14 +253,17 @@ def main():
     """
     Menu principal
     """
+    control = new_logic()
     working = True
-    #ciclo del menu
+
     while working:
         print_menu()
         inputs = input('Seleccione una opción para continuar\n')
+
         if int(inputs) == 0:
             print("Cargando información de los archivos ....\n")
-            data = load_data(control)
+            load_data(control)
+
         elif int(inputs) == 1:
             print_req_1(control)
 
@@ -112,12 +279,14 @@ def main():
         elif int(inputs) == 5:
             print_req_5(control)
 
-        elif int(inputs) == 5:
+        elif int(inputs) == 6:
             print_req_6(control)
 
         elif int(inputs) == 7:
             working = False
-            print("\nGracias por utilizar el programa") 
+            print("\nGracias por utilizar el programa")
+
         else:
             print("Opción errónea, vuelva a elegir.\n")
+
     sys.exit(0)

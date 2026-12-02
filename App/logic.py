@@ -5,7 +5,10 @@ import os
 from DataStructures.Map import map_linear_probing as mp
 from DataStructures.Graph import digraph as gr
 from DataStructures.Graph import bfs
-from DataStructures.Graph import dijsktra
+from DataStructures.Graph import dijsktra as dj
+from DataStructures.Graph import digraph as gr
+from DataStructures.List import array_list as lt
+from DataStructures.Stack import stack as st
 
 def new_logic():
     """
@@ -17,7 +20,11 @@ def new_logic():
         "edges_info": None,
         "nodes": None,
         "total_nodes": 0,
-        "total_edges": 0
+        "total_edges": 0,
+        "graph_undirected": None,
+        "total_edges_undirected": 0,
+        "load_time": 0,
+        "load_stats": {}
     }
     return catalog
 
@@ -35,6 +42,7 @@ def load_data(catalog, size="05"):
     """
     Carga los datos del reto
     """
+    start_time = get_time()
 
     nodes_file = os.path.join("Data", f"nodes-{size}.csv")
     edges_file = os.path.join("Data", f"edges-{size}.csv")
@@ -48,6 +56,7 @@ def load_data(catalog, size="05"):
 
     catalog["graph_time"] = gr.new_graph(total_nodes)
     catalog["graph_distance"] = gr.new_graph(total_nodes)
+    catalog["graph_undirected"] = gr.new_graph(total_nodes)
     catalog["nodes"] = mp.new_map(total_nodes, 0.5)
     catalog["edges_info"] = {}
 
@@ -65,7 +74,7 @@ def load_data(catalog, size="05"):
 
         gr.insert_vertex(catalog["graph_time"], node_id, node_info)
         gr.insert_vertex(catalog["graph_distance"], node_id, node_info)
-
+        gr.insert_vertex(catalog["graph_undirected"], node_id, node_info)
         mp.put(catalog["nodes"], node_id, node_info)
 
     # Leer los segmentos
@@ -94,6 +103,23 @@ def load_data(catalog, size="05"):
             target,
             distance
         )
+        
+        #grafo no dirigido
+        
+        gr.add_edge(
+            catalog["graph_undirected"],
+            source,
+            target,
+            distance
+        )
+
+        if edge["oneway"] == "True":
+            gr.add_edge(
+                catalog["graph_undirected"],
+                target,
+                source,
+                distance
+            )
 
         edge_info = {
             "edge_id": int(edge["edge_id"]),
@@ -109,8 +135,54 @@ def load_data(catalog, size="05"):
 
         catalog["edges_info"][(source, target)] = edge_info
 
+    # Totales de los grafos
     catalog["total_nodes"] = total_nodes
-    catalog["total_edges"] = len(edges_data)
+    catalog["total_edges"] = gr.size(catalog["graph_time"])
+    catalog["total_edges_undirected"] = gr.size(catalog["graph_undirected"])
+
+    # Obtener y ordenar los nodos por ID
+    nodes_list = [
+        mp.get(catalog["nodes"], int(node["node_id"]))
+        for node in nodes_data
+    ]
+
+    nodes_list = sorted(nodes_list, key=lambda node: node["node_id"])
+
+    # Obtener y ordenar los arcos por ID
+    edges_list = list(catalog["edges_info"].values())
+    edges_list = sorted(edges_list, key=lambda edge: edge["edge_id"])
+
+    # Encontrar el arco con mayor tiempo
+    max_time_edge = max(
+        edges_list,
+        key=lambda edge: (edge["travel_time_s"], -edge["edge_id"])
+    )
+
+    # Encontrar el arco con mayor distancia
+    max_distance_edge = max(
+        edges_list,
+        key=lambda edge: (edge["distance_m"], edge["edge_id"])
+    )
+
+    # Estadísticas de carga
+    catalog["load_stats"] = {
+        "traffic_signals": sum(
+            1 for node in nodes_list if node["traffic_signal"]
+        ),
+        "oneway_edges": sum(
+            1 for edge in edges_list if edge["oneway"]
+        ),
+        "max_time_edge": max_time_edge,
+        "max_distance_edge": max_distance_edge,
+        "first_nodes": nodes_list[:5],
+        "last_nodes": nodes_list[-5:],
+        "first_edges": edges_list[:5],
+        "last_edges": edges_list[-5:]
+    }
+
+    # Tiempo total de carga
+    end_time = get_time()
+    catalog["load_time"] = delta_time(start_time, end_time)
 
     return catalog
 
@@ -120,12 +192,74 @@ def load_data(catalog, size="05"):
 # Funciones de consulta sobre el catálogo
 
 
-def req_1(catalog):
+def req_1(catalog, origin, destination):
     """
     Retorna el resultado del requerimiento 1
     """
-    # TODO: Modificar el requerimiento 1
-    pass
+    start_time = get_time()
+    origin = int(origin)
+    destination = int(destination)
+    
+    graph = catalog["graph_time"]
+    
+    #verifico que los nodos existen
+    if not gr.contains_vertex(graph, origin):
+        return None
+    if not gr.contains_vertex(graph, destination):
+        return None
+    
+    #ejecuto BFS desde el origen
+    search = bfs.bfs(graph, origin)
+    
+    #verifico si existe una ruta
+    if not bfs.has_path_to(destination, search):
+        return None
+    
+    #reconstruyo la ruta
+    path_stack = bfs.path_to(destination, search)
+    
+    route = []
+    
+    while not bfs.st.is_empty(path_stack):
+        route.append(bfs.st.pop(path_stack))
+    
+    #recupero info de nodos y segmentos
+    route_nodes = []
+    route_edges = []
+    
+    total_distance = 0
+    total_time = 0
+    
+    for i in range(len(route)):
+        node_id = route[i]
+        node_info = mp.get(catalog["nodes"], node_id)
+        
+        route_nodes.append(node_info)
+        
+        if i < len(route) - 1:
+            next_node = route[i + 1]
+            
+            edge_info = catalog["edges_info"][(node_id, next_node)]
+            
+            route_edges.append(edge_info)
+            
+            total_distance += edge_info["distance_m"]
+            total_time += edge_info["travel_time_s"]
+    end_time = get_time()
+    execution_time = delta_time(start_time, end_time)
+            
+    return {
+        "origin": origin,
+        "destination": destination,
+        "route": route,
+        "route_nodes": route_nodes,
+        "route_edges": route_edges,
+        "segments": len(route_edges),
+        "total_distance": total_distance,
+        "total_time": total_time,
+        "execution_time": execution_time,
+        "total_nodes": len(route)
+    }
 
 
 def req_2(catalog):
@@ -144,12 +278,93 @@ def req_3(catalog):
     pass
 
 
-def req_4(catalog):
+def req_4(catalog, origin):
     """
-    Retorna el resultado del requerimiento 4
+    Compara los tiempos mínimos y las distancias mínimas
+    desde un nodo inicial hacia todos los nodos alcanzables.
     """
-    # TODO: Modificar el requerimiento 4
-    pass
+    start_time = get_time()
+    
+    origin = int(origin)
+    
+    graph_time = catalog["graph_time"]
+    graph_distance = catalog["graph_distance"]
+    
+    #verifico que el nodo incial si exista
+    if not gr.contains_vertex(graph_time, origin):
+        return None
+    
+    #ejectuo dikkstra para tiempo y distancia
+    search_time = dj.dijkstra(graph_time, origin)
+    search_distance = dj.dijkstra(graph_distance, origin)
+    
+    #obtengo todos los nodos del grafo
+    vertices = gr.vertices(graph_time)
+    
+    reachable = []
+    
+    for i in range(vertices["size"]):
+        node = lt.get_element(vertices, i)
+        
+        #verifico si el nodo es alcanzable en ambos grafos
+        if (dj.has_path_to(node, search_time)
+            and dj.has_path_to(node, search_distance)):
+
+            #obtengo caminos minimos
+            path_time = dj.path_to(node, search_time)
+            path_distance = dj.path_to(node, search_distance)
+            
+            #obtengo cantidad de nodos de cada camino
+            total_nodes_time = st.size(path_time)
+            total_nodes_distance = st.size(path_distance)
+            
+            #obtengo costos minimos
+            minimum_time = dj.dist_to(node, search_time)
+            minimum_distance = dj.dist_to(node, search_distance)
+            
+            info = {
+                "node_id": node,
+                "total_nodes_time": total_nodes_time,
+                "minimum_time": minimum_time,
+                "total_nodes_distance": total_nodes_distance,
+                "minimum_distance": minimum_distance
+            }
+            
+            reachable.append(info)
+    #ordenar nodos alcanzables por id
+    reachable.sort(key=lambda node: node["node_id"])
+    
+    if len(reachable) == 0:
+        return None
+    
+    #calcular nodos alcanzables y no alcanzables
+    total_reachable = len(reachable)
+    total_unreachable = catalog["total_nodes"] - total_reachable
+    
+    #encuentro nodo mas lejano en tiempo
+    farthest_time = max(
+        reachable,
+        key=lambda node: (node["minimum_time"], -node["node_id"])
+    )
+    #encuentro nodo mas lejano en distancia
+    farthest_distance = max(
+        reachable, 
+        key=lambda node: (node["minimum_distance"], -node["node_id"])
+    )
+    
+    end_time = get_time()
+    
+    execution_time = delta_time(start_time, end_time)
+    
+    return {
+        "origin": origin,
+        "execution_time": execution_time,
+        "total_reachable": total_reachable,
+        "total_unreachable": total_unreachable,
+        "farthest_time": farthest_time,
+        "farthest_distance": farthest_distance,
+        "reachable_nodes": reachable
+    }
 
 
 def req_5(catalog):
