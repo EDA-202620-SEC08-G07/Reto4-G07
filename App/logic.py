@@ -1,6 +1,8 @@
+import math
 import time
 import csv
 import os
+import heapq
 
 from DataStructures.Map import map_linear_probing as mp
 from DataStructures.Graph import digraph as gr
@@ -9,6 +11,8 @@ from DataStructures.Graph import dijsktra as dj
 from DataStructures.Graph import digraph as gr
 from DataStructures.List import array_list as lt
 from DataStructures.Stack import stack as st
+from DataStructures.Graph import prim_structure as prim
+from DataStructures.Priority_queue import priority_queue as pq
 
 def new_logic():
     """
@@ -266,16 +270,88 @@ def req_2(catalog):
     """
     Retorna el resultado del requerimiento 2
     """
-    # TODO: Modificar el requerimiento 2
-    pass
+    pass  # TODO: Implementar el requerimiento 2
 
 
-def req_3(catalog):
+def req_3(catalog, origin, destination):
     """
-    Retorna el resultado del requerimiento 3
+    Encuentra la ruta de menor distancia entre dos nodos.
     """
-    # TODO: Modificar el requerimiento 3
-    pass
+    start_time = get_time()
+
+    origin = int(origin)
+    destination = int(destination)
+
+    graph = catalog["graph_distance"]
+
+    # Verificar que los nodos existan
+    if not gr.contains_vertex(graph, origin):
+        return None
+
+    if not gr.contains_vertex(graph, destination):
+        return None
+
+    # Ejecutar Dijkstra usando las distancias
+    search = dj.dijkstra(graph, origin)
+
+    # Verificar si existe una ruta
+    if not dj.has_path_to(destination, search):
+        return None
+
+    
+    path_stack = dj.path_to(destination, search)
+
+    route = []
+
+    while not st.is_empty(path_stack):
+        route.append(st.pop(path_stack))
+
+    route_nodes = []
+    route_edges = []
+
+    total_distance = 0
+    total_time = 0
+
+    for i in range(len(route)):
+
+        node_id = route[i]
+
+        node_info = mp.get(catalog["nodes"], node_id)
+        route_nodes.append(node_info)
+
+        if i < len(route) - 1:
+
+            next_node = route[i + 1]
+
+            edge_info = catalog["edges_info"][
+                (node_id, next_node)
+            ]
+
+            route_edges.append(edge_info)
+
+            total_distance += edge_info["distance_m"]
+            total_time += edge_info["travel_time_s"]
+
+    end_time = get_time()
+
+    execution_time = delta_time(start_time, end_time)
+
+    return {
+        "origin": origin,
+        "destination": destination,
+        "route": route,
+        "route_nodes": route_nodes,
+        "route_edges": route_edges,
+        "total_nodes": len(route),
+        "segments": len(route_edges),
+        "total_distance": total_distance,
+        "total_time": total_time,
+        "execution_time": execution_time
+    }
+
+
+
+
 
 
 def req_4(catalog, origin):
@@ -367,12 +443,408 @@ def req_4(catalog, origin):
     }
 
 
-def req_5(catalog):
+
+def haversine(lat1, lon1, lat2, lon2):
     """
-    Retorna el resultado del requerimiento 5
+    Calcula la distancia en metros entre dos coordenadas geográficas.
     """
-    # TODO: Modificar el requerimiento 5
-    pass
+    radio_tierra = 6371000
+
+    lat1 = math.radians(lat1)
+    lon1 = math.radians(lon1)
+    lat2 = math.radians(lat2)
+    lon2 = math.radians(lon2)
+
+    delta_lat = lat2 - lat1
+    delta_lon = lon2 - lon1
+
+    a = (
+        math.sin(delta_lat / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2)
+        * math.sin(delta_lon / 2) ** 2
+    )
+
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+    return radio_tierra * c
+
+
+
+
+def haversine(lat1, lon1, lat2, lon2):
+    """
+    Calcula la distancia Haversine entre dos coordenadas.
+    Retorna la distancia en metros.
+    """
+    radio_tierra = 6371000
+
+    lat1 = math.radians(lat1)
+    lon1 = math.radians(lon1)
+    lat2 = math.radians(lat2)
+    lon2 = math.radians(lon2)
+
+    dlat = lat2 - lat1
+    dlon = lon2 - lon1
+
+    a = (
+        math.sin(dlat / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2)
+        * math.sin(dlon / 2) ** 2
+    )
+
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+    return radio_tierra * c
+
+
+
+
+def dijkstra_req5(adjacency, origin, targets=None):
+    """
+    Calcula caminos mínimos por distancia desde un nodo.
+    Se detiene cuando encuentra todos los nodos objetivo.
+    """
+
+    distances = {origin: 0}
+    parents = {}
+    priority_queue = [(0, origin)]
+
+    pending = set(targets) if targets is not None else None
+
+    if pending is not None:
+        pending.discard(origin)
+
+    while priority_queue:
+
+        current_distance, current = heapq.heappop(priority_queue)
+
+        if current_distance > distances.get(current, float("inf")):
+            continue
+
+        if pending is not None and current in pending:
+
+            pending.remove(current)
+
+            if not pending:
+                break
+
+        for neighbor, weight in adjacency.get(current, []):
+
+            new_distance = current_distance + weight
+
+            if new_distance < distances.get(neighbor, float("inf")):
+
+                distances[neighbor] = new_distance
+                parents[neighbor] = current
+
+                heapq.heappush(
+                    priority_queue,
+                    (new_distance, neighbor)
+                )
+
+    return distances, parents
+
+
+
+
+def req_5(catalog, origin, radius):
+    """
+    Construye una red vial para conectar las intersecciones
+    ubicadas dentro de una zona circular.
+    Utiliza el grafo no dirigido.
+    """
+
+    start_time = get_time()
+
+    origin = int(origin)
+    radius = float(radius)
+
+    if radius < 0:
+        return None
+
+    #  Obtener estructuras del catálogo
+    nodes = catalog.get("nodes")
+    edges_info = catalog.get("edges_info")
+    graph = catalog.get("graph_undirected")
+
+    if nodes is None or edges_info is None or graph is None:
+        return None
+
+    origin_info = mp.get(nodes, origin)
+
+    if origin_info is None:
+        return None
+
+    #  Obtener vértices del grafo
+    vertices = gr.vertices(graph)
+    adjacency = {}
+
+    for i in range(lt.size(vertices)):
+        node_id = lt.get_element(vertices, i)
+        adjacency[node_id] = []
+
+    # Construir conexiones físicas sin duplicados
+    connections = {}
+
+    for edge in edges_info.values():
+
+        source = edge["source"]
+        target = edge["target"]
+
+        pair = (min(source, target), max(source, target))
+
+        current = connections.get(pair)
+
+        if current is None:
+            connections[pair] = edge
+
+        elif (
+            edge["distance_m"] < current["distance_m"]
+            or (
+                edge["distance_m"] == current["distance_m"]
+                and edge["edge_id"] < current["edge_id"]
+            )
+        ):
+            connections[pair] = edge
+
+    #  Construir adyacencia no dirigida
+    for pair, edge in connections.items():
+
+        source, target = pair
+        distance = edge["distance_m"]
+
+        adjacency.setdefault(source, [])
+        adjacency.setdefault(target, [])
+
+        adjacency[source].append((target, distance))
+        adjacency[target].append((source, distance))
+
+    #  Encontrar nodos alcanzables desde el origen
+    reachable = set()
+    stack = [origin]
+
+    while stack:
+
+        current = stack.pop()
+
+        if current in reachable:
+            continue
+
+        reachable.add(current)
+
+        for neighbor, distance in adjacency.get(current, []):
+
+            if neighbor not in reachable:
+                stack.append(neighbor)
+
+    
+    origin_lat = origin_info["latitude"]
+    origin_lon = origin_info["longitude"]
+
+    zone_nodes = []
+
+    for node_id in reachable:
+
+        node_info = mp.get(nodes, node_id)
+
+        if node_info is None:
+            continue
+
+        direct_distance = haversine(
+            origin_lat,
+            origin_lon,
+            node_info["latitude"],
+            node_info["longitude"]
+        )
+
+        if direct_distance <= radius * 1000:
+            zone_nodes.append(node_id)
+
+    zone_nodes.sort()
+
+    # Caso de cero o un nodo
+    if len(zone_nodes) <= 1:
+
+        network_nodes = set(zone_nodes)
+        traffic_signals = 0
+
+        for node_id in network_nodes:
+
+            info = mp.get(nodes, node_id)
+
+            if info is not None and info["traffic_signal"]:
+                traffic_signals += 1
+
+        end_time = get_time()
+
+        return {
+            "origin": origin,
+            "radius_km": radius,
+            "zone_nodes": len(zone_nodes),
+            "total_nodes": len(network_nodes),
+            "total_edges": 0,
+            "total_distance": 0,
+            "traffic_signals": traffic_signals,
+            "execution_time": delta_time(start_time, end_time),
+            "edges": [],
+            "unconnected_nodes": []
+        }
+
+    #Construir árbol de expansión mínima entre terminales
+    visited_terminals = {zone_nodes[0]}
+
+    best_distance = {
+        node_id: float("inf")
+        for node_id in zone_nodes
+    }
+
+    best_parent_terminal = {}
+    best_previous = {}
+    selected_edges = {}
+
+    current_terminal = zone_nodes[0]
+
+    while len(visited_terminals) < len(zone_nodes):
+
+        
+        pending_targets = set(zone_nodes) - visited_terminals
+
+        distances, parents = dijkstra_req5(
+            adjacency,
+            current_terminal,
+            pending_targets
+        )
+
+        # Actualizar distancias mínimas
+        for terminal in pending_targets:
+
+            distance = distances.get(
+                terminal,
+                float("inf")
+            )
+
+            if distance < best_distance[terminal]:
+
+                best_distance[terminal] = distance
+                best_parent_terminal[terminal] = current_terminal
+                best_previous[terminal] = parents
+
+        # Seleccionar la terminal pendiente más cercana
+        next_terminal = None
+        minimum_cost = float("inf")
+
+        for terminal in pending_targets:
+
+            if best_distance[terminal] < minimum_cost:
+
+                minimum_cost = best_distance[terminal]
+                next_terminal = terminal
+
+        if next_terminal is None or minimum_cost == float("inf"):
+            break
+
+        
+        previous_terminal = best_parent_terminal[next_terminal]
+        parent_map = best_previous[next_terminal]
+
+        path = [next_terminal]
+        current = next_terminal
+
+        while current != previous_terminal:
+
+            current = parent_map.get(current)
+
+            if current is None:
+                break
+
+            path.append(current)
+
+        path.reverse()
+
+        # Agregar las conexiones del camino
+        for i in range(len(path) - 1):
+
+            u = path[i]
+            v = path[i + 1]
+
+            pair = (min(u, v), max(u, v))
+
+            if pair in connections:
+                selected_edges[pair] = connections[pair]
+
+        visited_terminals.add(next_terminal)
+        current_terminal = next_terminal
+
+    # Identificar nodos incluidos
+    network_nodes = set()
+
+    for pair in selected_edges:
+        network_nodes.add(pair[0])
+        network_nodes.add(pair[1])
+
+    # Si no hay conexiones, incluir el nodo inicial.
+    if not network_nodes:
+        network_nodes.add(zone_nodes[0])
+
+   
+    ordered_pairs = sorted(
+        selected_edges.keys(),
+        key=lambda pair: (pair[0], pair[1])
+    )
+
+    result_edges = []
+    total_distance = 0
+
+    for pair in ordered_pairs:
+
+        edge = selected_edges[pair]
+
+        result_edges.append({
+            "edge_id": edge["edge_id"],
+            "source": edge["source"],
+            "target": edge["target"],
+            "name": edge["name"] if edge["name"] else "Vía sin nombre",
+            "distance_m": edge["distance_m"]
+        })
+
+        total_distance += edge["distance_m"]
+
+    # Contar semáforos
+    traffic_signals = 0
+
+    for node_id in network_nodes:
+
+        node_info = mp.get(nodes, node_id)
+
+        if node_info is not None and node_info["traffic_signal"]:
+            traffic_signals += 1
+
+    #  Identificar nodos de la zona no conectados
+    unconnected_nodes = sorted(
+        set(zone_nodes) - visited_terminals
+    )
+
+    # Tiempo de ejecución
+    end_time = get_time()
+
+    execution_time = delta_time(
+        start_time,
+        end_time
+    )
+
+    
+    return {
+        "origin": origin,
+        "radius_km": radius,
+        "zone_nodes": len(zone_nodes),
+        "total_nodes": len(network_nodes),
+        "total_edges": len(result_edges),
+        "total_distance": total_distance,
+        "traffic_signals": traffic_signals,
+        "execution_time": execution_time,
+        "edges": result_edges,
+        "unconnected_nodes": unconnected_nodes
+    }
 
 def req_6(catalog):
     """

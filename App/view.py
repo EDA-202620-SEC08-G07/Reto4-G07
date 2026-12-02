@@ -1,4 +1,5 @@
 import sys
+from unittest import result
 from App import logic
 
 
@@ -145,7 +146,6 @@ def print_req_1(control):
             "| Velocidad:", edge["speed_kph"], "km/h"
         )
 
-
 def print_req_2(control):
     """
         Función que imprime la solución del Requerimiento 2 en consola
@@ -156,10 +156,75 @@ def print_req_2(control):
 
 def print_req_3(control):
     """
-        Función que imprime la solución del Requerimiento 3 en consola
+    Imprime la solución del Requerimiento 3.
     """
-    # TODO: Imprimir el resultado del requerimiento 3
-    pass
+
+    print("\nREQUERIMIENTO 3: Ruta de menor distancia")
+
+    origin = input("Ingrese el ID del nodo de origen: ")
+    destination = input("Ingrese el ID del nodo de destino: ")
+
+    result = logic.req_3(control, origin, destination)
+
+    if result is None:
+        print("\nNo existe una ruta entre los nodos ingresados.")
+        return
+
+    print("\n========== RESULTADOS ==========")
+
+    print("Tiempo de ejecución:",
+          round(result["execution_time"], 3), "ms")
+
+    print("Distancia total:",
+          round(result["total_distance"], 2), "metros")
+
+    print("Tiempo estimado:",
+          round(result["total_time"], 2), "segundos")
+
+    print("Total de nodos:", result["total_nodes"])
+    print("Total de segmentos:", result["segments"])
+
+    print("\n========== NODOS DE LA RUTA ==========")
+
+    nodes = result["route_nodes"]
+
+    if len(nodes) > 10:
+        nodes_to_show = nodes[:5] + nodes[-5:]
+    else:
+        nodes_to_show = nodes
+
+    for node in nodes_to_show:
+        print(
+            "ID:", node["node_id"],
+            "| Latitud:", node["latitude"],
+            "| Longitud:", node["longitude"]
+        )
+
+    print("\n========== SEGMENTOS DE LA RUTA ==========")
+
+    edges = result["route_edges"]
+
+    if len(edges) > 20:
+        edges_to_show = edges[:10] + edges[-10:]
+    else:
+        edges_to_show = edges
+
+    for edge in edges_to_show:
+
+        name = edge["name"] if edge["name"] else "Vía sin nombre"
+
+        print(
+            "ID arco:", edge["edge_id"],
+            "| Origen:", edge["source"],
+            "| Destino:", edge["target"],
+            "| Vía:", name,
+            "| Distancia:", edge["distance_m"], "metros"
+        )
+
+    print("\nRequerimiento 3 ejecutado correctamente.")
+
+
+
 
 
 def print_req_4(control):
@@ -230,14 +295,52 @@ def print_req_4(control):
     print("\nRequerimiento 4 ejecutado correctamente.")
 
 
+
+
+
 def print_req_5(control):
     """
-        Función que imprime la solución del Requerimiento 5 en consola
+    Imprime los resultados del requerimiento 5.
     """
-    # TODO: Imprimir el resultado del requerimiento 5
-    pass
 
+    print("\n========== REQUERIMIENTO 5 ==========")
 
+    origin = int(input("Ingrese el ID del nodo inicial: "))
+    radius = float(input("Ingrese el radio de la zona en kilómetros: "))
+
+    result = logic.req_5(control, origin, radius)
+
+    if result is None:
+        print("\nNo fue posible construir la red.")
+        print("Verifique que el nodo inicial exista y que el radio sea válido.")
+        return
+
+    print("\n========== RESULTADOS REQ 5 ==========")
+
+    print(f"Nodo inicial: {result['origin']}")
+    print(f"Radio de la zona: {result['radius_km']} km")
+
+    print("\n--- Información de la red ---")
+    print(f"Nodos dentro de la zona: {result['zone_nodes']}")
+    print(f"Total de nodos incluidos: {result['total_nodes']}")
+    print(f"Total de conexiones: {result['total_edges']}")
+    print(f"Costo total de la red: {result['total_distance']:.2f} metros")
+    print(f"Nodos con semáforo: {result['traffic_signals']}")
+    print(f"Tiempo de ejecución: {result['execution_time']:.3f} ms")
+
+    # Ordenar por vértice menor y después por vértice mayor.
+       
+    edges = result["edges"]
+
+    edges_ordenados = sorted(
+        edges,
+        key=lambda edge: (
+            min(int(edge["source"]), int(edge["target"])),
+            max(int(edge["source"]), int(edge["target"]))
+        )
+    )
+
+    
 def print_req_6(control):
     """
         Función que imprime la solución del Requerimiento 6 en consola
@@ -270,7 +373,8 @@ def main():
         elif int(inputs) == 2:
             print_req_2(control)
 
-        elif int(inputs) == 3:
+        elif inputs.strip() == "3":
+            print("Entrando al Requerimiento 3...")
             print_req_3(control)
 
         elif int(inputs) == 4:
