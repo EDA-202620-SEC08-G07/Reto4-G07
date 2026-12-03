@@ -12,6 +12,7 @@ from DataStructures.Graph import digraph as gr
 from DataStructures.List import array_list as lt
 from DataStructures.Stack import stack as st
 from DataStructures.Graph import prim_structure as prim
+from DataStructures.Graph import edge as edg
 from DataStructures.Priority_queue import priority_queue as pq
 
 def new_logic():
@@ -266,11 +267,100 @@ def req_1(catalog, origin, destination):
     }
 
 
-def req_2(catalog):
+def _build_route_summary(catalog, route):
     """
-    Retorna el resultado del requerimiento 2
+    Construye el resumen de nodos, arcos, distancia, tiempo base y tiempo
+    adicional por semáforos (30 s por nodo intermedio con semáforo) de una ruta.
     """
-    pass  # TODO: Implementar el requerimiento 2
+    route_nodes = []
+    route_edges = []
+    total_distance = 0.0
+    base_time = 0.0
+    signal_time = 0.0
+
+    for i, node_id in enumerate(route):
+        node_info = mp.get(catalog["nodes"], node_id)
+        route_nodes.append(node_info)
+
+        # Los semáforos en origen y destino no suman tiempo adicional
+        if 0 < i < len(route) - 1:
+            if node_info is not None and node_info["traffic_signal"]:
+                signal_time += 30.0
+
+        if i < len(route) - 1:
+            next_node = route[i + 1]
+            edge_info = catalog["edges_info"][(node_id, next_node)]
+            route_edges.append(edge_info)
+            total_distance += edge_info["distance_m"]
+            base_time += edge_info["travel_time_s"]
+
+    return {
+        "route": route,
+        "route_nodes": route_nodes,
+        "route_edges": route_edges,
+        "total_nodes": len(route),
+        "segments": len(route_edges),
+        "total_distance": total_distance,
+        "base_time": base_time,
+        "signal_time": signal_time,
+        "total_time_with_signals": base_time + signal_time,
+    }
+
+
+def req_2(catalog, origin, destination, max_time):
+    """
+    Encuentra la ruta de tiempo mínimo entre dos intersecciones y determina
+    si el destino puede alcanzarse dentro del tiempo máximo permitido.
+    """
+    start_time = get_time()
+
+    try:
+        origin = int(origin)
+        destination = int(destination)
+        max_time = float(max_time)
+    except (TypeError, ValueError):
+        return None
+
+    graph = catalog.get("graph_time")
+    if graph is None:
+        return None
+
+    if not gr.contains_vertex(graph, origin):
+        return None
+    if not gr.contains_vertex(graph, destination):
+        return None
+
+    search = dj.dijkstra(graph, origin)
+
+    if not dj.has_path_to(destination, search):
+        return None
+
+    path_stack = dj.path_to(destination, search)
+    route = []
+    while not st.is_empty(path_stack):
+        route.append(st.pop(path_stack))
+
+    summary = _build_route_summary(catalog, route)
+    total_time = summary["base_time"]
+    within_limit = total_time <= max_time
+
+    end_time = get_time()
+    execution_time = delta_time(start_time, end_time)
+
+    return {
+        "origin": origin,
+        "destination": destination,
+        "max_time": max_time,
+        "within_limit": within_limit,
+        "route": summary["route"],
+        "route_nodes": summary["route_nodes"],
+        "route_edges": summary["route_edges"],
+        "total_nodes": summary["total_nodes"],
+        "segments": summary["segments"],
+        "total_distance": summary["total_distance"],
+        "total_time": total_time,
+        "execution_time": execution_time,
+    }
 
 
 def req_3(catalog, origin, destination):
@@ -846,12 +936,125 @@ def req_5(catalog, origin, radius):
         "unconnected_nodes": unconnected_nodes
     }
 
-def req_6(catalog):
+def dijkstra_req6(graph, nodes_map, origin, destination):
     """
-    Retorna el resultado del requerimiento 6
+    Encuentra la ruta de menor tiempo desde origin hasta destination
+    en el grafo dirigido, agregando 30 segundos por cada nodo intermedio
+    que tenga semáforo.
     """
-    # TODO: Modificar el requerimiento 6
-    pass
+    distances = {origin: 0.0}
+    parents = {origin: None}
+    visited = set()
+    heap = [(0.0, origin)]
+
+    while heap:
+        current_time, current = heapq.heappop(heap)
+
+        if current in visited:
+            continue
+        visited.add(current)
+
+        if current == destination:
+            break
+
+        adjs = gr.edges_vertex(graph, current)
+        for i in range(lt.size(adjs)):
+            edge = lt.get_element(adjs, i)
+            neighbor = edg.to(edge)
+            if neighbor in visited:
+                continue
+
+            travel_time = edg.weight(edge)
+            signal_penalty = 0.0
+            if neighbor != origin and neighbor != destination:
+                node_info = mp.get(nodes_map, neighbor)
+                if node_info is not None and node_info["traffic_signal"]:
+                    signal_penalty = 30.0
+
+            new_time = current_time + travel_time + signal_penalty
+            if new_time < distances.get(neighbor, float("inf")):
+                distances[neighbor] = new_time
+                parents[neighbor] = current
+                heapq.heappush(heap, (new_time, neighbor))
+
+    if destination not in visited:
+        return None
+
+    route = []
+    current = destination
+    while current is not None:
+        route.append(current)
+        current = parents.get(current)
+    route.reverse()
+    return route
+
+
+def req_6(catalog, origin, destination):
+    """
+    Encuentra una ruta circular (ida y vuelta) entre origin y destination.
+    La ruta de ida es la más rápida en tiempo (considerando 30 s por semáforo
+    en nodos intermedios) y la de regreso tiene el menor número de segmentos.
+    """
+    start_time = get_time()
+
+    try:
+        origin = int(origin)
+        destination = int(destination)
+    except (TypeError, ValueError):
+        return None
+
+    graph = catalog.get("graph_time")
+    nodes_map = catalog.get("nodes")
+    if graph is None or nodes_map is None:
+        return None
+
+    if not gr.contains_vertex(graph, origin):
+        return None
+    if not gr.contains_vertex(graph, destination):
+        return None
+
+    # Ruta de ida: más rápida considerando 30 s por semáforo intermedio
+    outbound_route = dijkstra_req6(graph, nodes_map, origin, destination)
+    if outbound_route is None:
+        return None
+
+    # Ruta de regreso: menor número de segmentos (BFS en grafo dirigido)
+    search_return = bfs.bfs(graph, destination)
+    if not bfs.has_path_to(origin, search_return):
+        return None
+
+    return_stack = bfs.path_to(origin, search_return)
+    return_route = []
+    while not st.is_empty(return_stack):
+        return_route.append(st.pop(return_stack))
+
+    outbound_summary = _build_route_summary(catalog, outbound_route)
+    return_summary = _build_route_summary(catalog, return_route)
+
+    end_time = get_time()
+    execution_time = delta_time(start_time, end_time)
+
+    return {
+        "origin": origin,
+        "destination": destination,
+        "execution_time": execution_time,
+        "outbound": {
+            "route": outbound_summary["route"],
+            "route_edges": outbound_summary["route_edges"],
+            "segments": outbound_summary["segments"],
+            "total_distance": outbound_summary["total_distance"],
+            "total_time": outbound_summary["total_time_with_signals"],
+            "signal_time": outbound_summary["signal_time"],
+        },
+        "return_route": {
+            "route": return_summary["route"],
+            "route_edges": return_summary["route_edges"],
+            "segments": return_summary["segments"],
+            "total_distance": return_summary["total_distance"],
+            "total_time": return_summary["total_time_with_signals"],
+            "signal_time": return_summary["signal_time"],
+        },
+    }
 
 
 # Funciones para medir tiempos de ejecucion

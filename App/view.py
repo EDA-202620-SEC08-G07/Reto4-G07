@@ -150,8 +150,68 @@ def print_req_2(control):
     """
         Función que imprime la solución del Requerimiento 2 en consola
     """
-    # TODO: Imprimir el resultado del requerimiento 2
-    pass
+    print("\n========== REQUERIMIENTO 2 ==========")
+    print("Ruta de tiempo mínimo dentro de un límite de tiempo")
+
+    origin = input("Ingrese el ID del nodo de origen: ")
+    destination = input("Ingrese el ID del nodo de destino: ")
+    max_time = input("Ingrese el tiempo máximo permitido en segundos: ")
+
+    result = logic.req_2(control, origin, destination, max_time)
+
+    if result is None:
+        print("\nNo existe una ruta entre los nodos ingresados o los datos son inválidos.")
+        return
+
+    print("\n========== RESULTADOS ==========")
+    print("Tiempo de ejecución:", round(result["execution_time"], 3), "ms")
+
+    if result["within_limit"]:
+        print(
+            "¿Destino alcanzable dentro del límite de tiempo?:",
+            f"Sí (límite de {round(result['max_time'], 2)} s)"
+        )
+    else:
+        print(
+            "¿Destino alcanzable dentro del límite de tiempo?:",
+            f"No (supera el límite de {round(result['max_time'], 2)} s)"
+        )
+
+    print("Tiempo total de la ruta mínima:", round(result["total_time"], 2), "segundos")
+    print("Distancia total de la ruta mínima:", round(result["total_distance"], 2), "metros")
+    print("Total de nodos:", result["total_nodes"])
+    print("Total de arcos:", result["segments"])
+
+    print("\n========== NODOS DE LA RUTA ==========")
+    nodes = result["route_nodes"]
+    if len(nodes) > 10:
+        nodes_to_show = nodes[:5] + nodes[-5:]
+    else:
+        nodes_to_show = nodes
+
+    for node in nodes_to_show:
+        print(
+            "ID:", node["node_id"],
+            "| Latitud:", node["latitude"],
+            "| Longitud:", node["longitude"]
+        )
+
+    print("\n========== ARCOS DE LA RUTA ==========")
+    edges = result["route_edges"]
+    if len(edges) > 20:
+        edges_to_show = edges[:10] + edges[-10:]
+    else:
+        edges_to_show = edges
+
+    for edge in edges_to_show:
+        name = edge["name"] if edge["name"] else "Vía sin nombre"
+        print(
+            "ID arco:", edge["edge_id"],
+            "| Vía:", name,
+            "| Tiempo estimado:", round(edge["travel_time_s"], 2), "segundos"
+        )
+
+    print("\nRequerimiento 2 ejecutado correctamente.")
 
 
 def print_req_3(control):
@@ -341,12 +401,64 @@ def print_req_5(control):
     )
 
     
+def _print_req_6_leg(title, leg):
+    """
+        Imprime la información de un tramo (ida o regreso) del Requerimiento 6
+    """
+    print(f"\n========== {title} ==========")
+    print("Distancia total:", round(leg["total_distance"], 2), "metros")
+    print(
+        "Tiempo total (incluye semáforos):",
+        round(leg["total_time"], 2),
+        "segundos"
+    )
+    print(
+        "Tiempo total detenido en semáforos:",
+        round(leg["signal_time"], 2),
+        "segundos"
+    )
+    print("Número de arcos:", leg["segments"])
+
+    print(f"\n--- Arcos de {title.lower()} ---")
+    edges = leg["route_edges"]
+    if len(edges) > 20:
+        edges_to_show = edges[:10] + edges[-10:]
+    else:
+        edges_to_show = edges
+
+    for edge in edges_to_show:
+        name = edge["name"] if edge["name"] else "Vía sin nombre"
+        print(
+            "ID arco:", edge["edge_id"],
+            "| Vía:", name,
+            "| Tiempo estimado:", round(edge["travel_time_s"], 2), "segundos",
+            "| Longitud estimada:", round(edge["distance_m"], 2), "metros"
+        )
+
+
 def print_req_6(control):
     """
         Función que imprime la solución del Requerimiento 6 en consola
     """
-    # TODO: Imprimir el resultado del requerimiento 6
-    pass
+    print("\n========== REQUERIMIENTO 6 ==========")
+    print("Ruta circular (ida y vuelta) entre dos intersecciones")
+
+    origin = input("Ingrese el ID del nodo de origen: ")
+    destination = input("Ingrese el ID del nodo de destino: ")
+
+    result = logic.req_6(control, origin, destination)
+
+    if result is None:
+        print("\nNo existe una ruta circular (ida y vuelta) entre los nodos ingresados.")
+        return
+
+    print("\n========== RESULTADOS ==========")
+    print("Tiempo de ejecución:", round(result["execution_time"], 3), "ms")
+
+    _print_req_6_leg("RUTA DE IDA", result["outbound"])
+    _print_req_6_leg("RUTA DE REGRESO", result["return_route"])
+
+    print("\nRequerimiento 6 ejecutado correctamente.")
 
 # Se crea la lógica asociado a la vista
 control = new_logic()
